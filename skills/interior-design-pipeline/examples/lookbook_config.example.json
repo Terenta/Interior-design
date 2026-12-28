@@ -1,0 +1,43 @@
+{
+  "output_root": "C:/Projects/My_Interior/Клиенту_Проект_Бук",
+  "pdf_filename": "Бук_Дизайн_проект_12_5м2.pdf",
+  "header_left": "ДЕТСКАЯ КОМНАТА · 12,5 м²",
+  "footer_left": "Дизайн-концепция и визуализация интерьера",
+  "images": [
+    {"id": 1, "source": "01_renders/01.jpg", "output_name": "01_Общий_От_входа.jpg", "title": "Ракурс 01 · Общий вид от входа", "subtitle": "Основные материалы, свет и панорамные окна"},
+    {"id": 2, "source": "01_renders/02.jpg", "output_name": "02_Рабочая_зона.jpg", "title": "Ракурс 02 · Рабочая зона у окон", "subtitle": "Двойной стол, кресла, текстиль"},
+    {"id": 3, "source": "01_renders/03.jpg", "output_name": "03_Спальная_зона_2.jpg", "title": "Ракурс 03 · Спальная зона №2", "subtitle": "Кровать, декор и гардеробная группа"},
+    {"id": 4, "source": "01_renders/04.jpg", "output_name": "04_Спальная_зона_1.jpg", "title": "Ракурс 04 · Спальная зона №1 и вход", "subtitle": "Кровать, навесной стеллаж, шкаф и дверь"},
+    {"id": 5, "source": "01_renders/05.jpg", "output_name": "05_Вечер_Общий.jpg", "title": "Ракурс 05 · Вечерний сценарий освещения", "subtitle": "Люстра, споты и тёплая LED-подсветка"},
+    {"id": 6, "source": "01_renders/06.jpg", "output_name": "06_Вечер_Зона_1.jpg", "title": "Ракурс 06 · Вечер · Зона отдыха №1", "subtitle": "Тёплое бра для чтения и LED-полки"},
+    {"id": 7, "source": "01_renders/07.jpg", "output_name": "07_Вечер_Зона_2.jpg", "title": "Ракурс 07 · Вечер · Зона отдыха №2", "subtitle": "Акцентный свет на текстиль и декор"},
+    {"id": 8, "source": "01_renders/08.jpg", "output_name": "08_Деталь_Рабочая_зона.jpg", "title": "Деталь 08 · Столешница, кресла и декор", "subtitle": ""},
+    {"id": 9, "source": "01_renders/09.jpg", "output_name": "09_Деталь_Шкаф_и_LED.jpg", "title": "Деталь 09 · Фурнитура и LED-стеллаж", "subtitle": ""},
+    {"id": 10, "source": "01_renders/10.jpg", "output_name": "10_Деталь_Текстиль_и_постеры.jpg", "title": "Деталь 10 · Велюр, постеры и бра", "subtitle": ""},
+    {"id": 11, "source": "01_renders/11.jpg", "output_name": "11_3D_План_сверху.jpg", "title": "3D-план комнаты сверху", "subtitle": ""},
+    {"id": 12, "source": "01_renders/12.jpg", "output_name": "12_Развертка_Стена_1.jpg", "title": "Стена 1 (Север)", "subtitle": "Кровать №1, полка, стеллаж, шкаф, дверь"},
+    {"id": 13, "source": "01_renders/13.jpg", "output_name": "13_Развертка_Стена_2.jpg", "title": "Стена 2 (Юг)", "subtitle": "Стеллаж, 2-дверный шкаф, панорамное окно"},
+    {"id": 14, "source": "01_renders/14.jpg", "output_name": "14_Развертка_Стена_3.jpg", "title": "Стена 3 (Запад)", "subtitle": "Окно и двойной рабочий стол"},
+    {"id": 15, "source": "01_renders/15.jpg", "output_name": "15_Развертка_Стена_4.jpg", "title": "Стена 4 (Восток)", "subtitle": "Кровать №2, постеры, бра"}
+  ],
+  "videos": [],
+  "pages": [
+    {"type": "cover", "image_id": 1, "kicker": "ДИЗАЙН-ПРОЕКТ ИНТЕРЬЕРА", "title": "НАЗВАНИЕ ПОМЕЩЕНИЯ", "subtitle": "Площадь XX,X м²   ·   15 визуализаций   ·   Развёртки 4 стен   ·   Ведомость комплектации"},
+    {"type": "plan_spread", "section": "Планировочное решение", "plan_2d_image": "00_audit/plan_2d_cropped.jpg", "plan_3d_image_id": 11, "specs": [
+      {"label": "ГАБАРИТЫ", "value": "4,07 × 3,21 м · 12,53 м²"},
+      {"label": "ОСНОВНАЯ ЗОНА", "value": "Описание зоны 1"},
+      {"label": "РАБОЧАЯ ЗОНА", "value": "Описание зоны 2"},
+      {"label": "ХРАНЕНИЕ", "value": "Шкафы и стеллажи"}
+    ]},
+    {"type": "two_up", "section": "Дневное освещение · Общие ракурсы", "left_id": 1, "right_id": 2},
+    {"type": "two_up", "section": "Дневное освещение · Основные зоны", "left_id": 3, "right_id": 4},
+    {"type": "hero_full", "section": "Вечерний сценарий освещения", "image_id": 5, "dark": true},
+    {"type": "two_up", "section": "Вечерний свет · Зоны отдыха", "left_id": 6, "right_id": 7, "dark": true},
+    {"type": "details_triptych", "section": "Материалы, фактуры и детали", "main_id": 8, "top_right_id": 9, "bottom_right_id": 10},
+    {"type": "two_up", "section": "Визуальные развёртки стен (1–2)", "left_id": 12, "right_id": 13},
+    {"type": "two_up", "section": "Визуальные развёртки стен (3–4)", "left_id": 14, "right_id": 15},
+    {"type": "bom_table", "section": "Ведомость комплектации", "heading": "Сводная ведомость мебели и декора", "rows": [
+      {"thumb": "00_audit/bom_item_01.jpeg", "name": "Позиция 1\nМатериал и отделка", "dims": "800 × 1900 мм", "price": "33 399 ₽", "qty": 1, "total": "33 399 ₽"}
+    ], "total_label": "ИТОГО ПО ВЕДОМОСТИ МЕБЕЛИ И ДЕКОРА", "total_sum": "450 478 ₽", "notes": ["Примечание: отделочные материалы, текстиль и освещение комплектуются отдельным этапом."]}
+  ]
+}

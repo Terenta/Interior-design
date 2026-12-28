@@ -1,0 +1,24 @@
+# Secrets & runtime files (NEVER commit!)
+.env
+*.env
+!.env.example
+*api_key*
+*token*
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# Python & OS clutter
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+
+# Generated project media
+*.mp4
+*.blend
+*.blend1
+*.glb

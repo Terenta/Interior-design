@@ -1,0 +1,19 @@
+{
+  "output_dir": "C:/Projects/My_Interior/04_video_2k",
+  "output_slug": "my_room",
+  "model": "MiniMax-H3",
+  "resolution": "2K",
+  "duration": 10,
+  "ratio": "16:9",
+  "generate_audio": false,
+  "reference_video": "C:/Projects/My_Interior/03_blender/RefVideo_PBR_1080p_10s_60fps.mp4",
+  "reference_images": [
+    "C:/Projects/My_Interior/Клиенту_Проект_Бук/Изображения/01_Общий_От_входа.jpg",
+    "C:/Projects/My_Interior/Клиенту_Проект_Бук/Изображения/02_Рабочая_зона.jpg",
+    "C:/Projects/My_Interior/Клиенту_Проект_Бук/Изображения/04_Спальная_зона_1.jpg",
+    "C:/Projects/My_Interior/Клиенту_Проект_Бук/Изображения/03_Спальная_зона_2.jpg",
+    "C:/Projects/My_Interior/Клиенту_Проект_Бук/Изображения/10_Деталь_Текстиль_и_постеры.jpg",
+    "C:/Projects/My_Interior/Клиенту_Проект_Бук/Изображения/09_Деталь_Шкаф_и_LED.jpg"
+  ],
+  "prompt": "Reference mapping: reference video 1 defines the exact 10-second continuous single-take architectural camera path, constant smooth steadicam velocity, room proportions, straight vertical wall lines, and fixed placement of every furniture piece and wall artwork. reference image 1 defines ... [fill from Master Architectural Bible + 00:00..00:10 chronological timeline + strict anti-pop-in rules]."
+}

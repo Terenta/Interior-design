@@ -1,0 +1,12 @@
+# Replace with your domain pointing to VDS IP (or <YOUR_VDS_IP>.sslip.io for zero-domain auto HTTPS)
+video-api.yourdomain.ru {
+    request_body {
+        max_size 70MB
+    }
+    reverse_proxy proxy:8000 {
+        transport http {
+            read_timeout 300s
+            write_timeout 300s
+        }
+    }
+}
