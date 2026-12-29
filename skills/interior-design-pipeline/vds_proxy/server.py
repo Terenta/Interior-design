@@ -9,6 +9,7 @@ import hashlib
 import os
 import sqlite3
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -187,47 +188,83 @@ async def proxy_create_video(request: Request, authorization: Optional[str] = He
     duration = int(body.get("duration", 10))
     est_cost = estimate_cost(body)
 
+    # Atomic pre-flight reservation BEFORE calling upstream MiniMax (prevents parallel overspend!)
+    pending_id = f"pending_{uuid.uuid4().hex}"
+    now = int(time.time())
     conn = get_db()
-    reserved, running = calc_reserved_and_running(conn, user["id"])
-    remaining = user["budget_usd"] - user["spent_usd"] - reserved
-    if running >= MAX_CONCURRENT_PER_USER:
-        conn.close()
-        raise HTTPException(status_code=429, detail=f"Max concurrent tasks ({MAX_CONCURRENT_PER_USER}) reached.")
-    if est_cost > remaining + 1e-6:
-        conn.close()
-        raise HTTPException(
-            status_code=402,
-            detail=f"Insufficient user quota: need ~${est_cost:.2f}, remaining ${max(0.0, remaining):.2f}.",
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        u_fresh = conn.execute("SELECT budget_usd, spent_usd, active FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not u_fresh or not u_fresh["active"]:
+            conn.rollback()
+            raise HTTPException(status_code=401, detail="User token revoked")
+        reserved, running = calc_reserved_and_running(conn, user["id"])
+        remaining = u_fresh["budget_usd"] - u_fresh["spent_usd"] - reserved
+        if running >= MAX_CONCURRENT_PER_USER:
+            conn.rollback()
+            raise HTTPException(status_code=429, detail=f"Max concurrent tasks ({MAX_CONCURRENT_PER_USER}) reached.")
+        if est_cost > remaining + 1e-6:
+            conn.rollback()
+            raise HTTPException(
+                status_code=402,
+                detail=f"Insufficient user quota: need ~${est_cost:.2f}, remaining ${max(0.0, remaining):.2f}.",
+            )
+        conn.execute(
+            "INSERT INTO tasks (task_id, user_id, model, resolution, duration, est_cost_usd, status, settled, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)",
+            (pending_id, user["id"], model, resolution, duration, est_cost, now, now),
         )
+        conn.commit()
+    except HTTPException:
+        conn.close()
+        raise
+    except Exception:
+        conn.rollback()
+        conn.close()
+        raise
     conn.close()
 
-    async with httpx.AsyncClient(timeout=240) as client:
-        upstream = await client.post(
-            f"{MINIMAX_BASE}/v2/video_generation",
-            headers={"Authorization": f"Bearer {MINIMAX_API_KEY}", "Content-Type": "application/json"},
-            json=body,
+    def release_pending(reason: str = "failed"):
+        c_rel = get_db()
+        c_rel.execute(
+            "UPDATE tasks SET status=?, settled=1, updated_at=? WHERE task_id=?",
+            (reason, int(time.time()), pending_id),
         )
+        c_rel.commit()
+        c_rel.close()
+
+    try:
+        async with httpx.AsyncClient(timeout=240) as client:
+            upstream = await client.post(
+                f"{MINIMAX_BASE}/v2/video_generation",
+                headers={"Authorization": f"Bearer {MINIMAX_API_KEY}", "Content-Type": "application/json"},
+                json=body,
+            )
+    except Exception as exc:
+        release_pending("upstream_error")
+        raise HTTPException(status_code=502, detail=f"Upstream MiniMax request failed: {exc}")
 
     try:
         resp_json = upstream.json()
     except Exception:
+        release_pending("upstream_bad_json")
         raise HTTPException(status_code=upstream.status_code, detail=upstream.text[:500])
 
     if upstream.status_code != 200:
+        release_pending("upstream_rejected")
         raise HTTPException(status_code=upstream.status_code, detail=resp_json)
 
     task_id = resp_json.get("task_id") or resp_json.get("id")
     if task_id:
-        now = int(time.time())
         conn = get_db()
         conn.execute(
-            "INSERT OR REPLACE INTO tasks "
-            "(task_id, user_id, model, resolution, duration, est_cost_usd, status, settled, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'running', 0, ?, ?)",
-            (str(task_id), user["id"], model, resolution, duration, est_cost, now, now),
+            "UPDATE tasks SET task_id=?, status='running', updated_at=? WHERE task_id=?",
+            (str(task_id), int(time.time()), pending_id),
         )
         conn.commit()
         conn.close()
+    else:
+        release_pending("missing_task_id")
     return resp_json
 
 

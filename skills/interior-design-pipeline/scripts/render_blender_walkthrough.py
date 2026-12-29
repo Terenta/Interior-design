@@ -6,30 +6,26 @@ Supports BOTH essential Blender production modes on ANY hardware (Windows/macOS/
   1) --mode schematic  (Fast PBR EEVEE Next, 1080p @ 60fps, ~1-2 min even on CPU laptops!)
      -> Ideal Video-to-Video reference for Higgsfield / Kling O1 / Google Flow / MiniMax-H3.
   2) --mode photoreal  (Full ArchViz Cycles Path Tracing, 2K 2560x1440 or 1080p @ 24/30fps)
-     -> Auto-detects OptiX (RTX 20/30/40/50) vs CUDA (GTX 10/16) vs Metal (Apple Silicon) vs CPU.
+     -> Explicit --device auto|gpu|cpu (safe CPU fallback without touching CUDA/OptiX when
+        CUDA_VISIBLE_DEVICES=-1 or no GPU is available — eliminates Blender exit-11 crash!).
      -> Auto-selects all GPUs with >= 2200 MiB free VRAM (zero OOM on busy multi-GPU hosts).
      -> On RTX OptiX: uses native Tensor-Core GPU denoiser (~0.3s/frame).
-     -> On GTX CUDA / CPU / low-commit Windows: automatically uses tiled Intel OIDN 2.3+
-        (maxMemoryMB=384, Combined+Albedo+Normal) + linear HDR Fog Glow + native AgX!
-     -> 100% resumable frame-by-frame + optional --smooth-60fps (DIS optical flow to 60fps!).
-
-Usage:
-  Schematic 60fps reference (preview or full):
-    blender -b --python render_blender_walkthrough.py -- --blend room.blend --out-dir out/ --mode schematic --preview
-    blender -b --python render_blender_walkthrough.py -- --blend room.blend --out-dir out/ --mode schematic
-
-  Photoreal ArchViz 2K Cycles cinema walkthrough:
-    blender -b --python render_blender_walkthrough.py -- --blend room.blend --out-dir out/ --mode photoreal --res 2560x1440 --samples 32 --fps 24 --preview
-    blender -b --python render_blender_walkthrough.py -- --blend room.blend --out-dir out/ --mode photoreal --res 2560x1440 --samples 32 --fps 24 --smooth-60fps
+     -> On GTX CUDA / CPU / low-commit Windows: uses tiled Intel OIDN 2.3+ (maxMemoryMB=384,
+        Combined+Albedo+Normal) + linear HDR Fog Glow + native AgX!
+     -> Smart cache fingerprinting (.render_meta.json) + JPEG integrity validation + --overwrite.
+     -> Optional --smooth-60fps (streaming DIS optical flow to exact 60.000fps!).
 """
 import argparse
+import hashlib
 import json
 import math
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import bpy
 import numpy as np
@@ -38,6 +34,26 @@ from mathutils import Vector
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
+
+
+def load_workspace_config():
+    cfg_p = Path.home() / ".agents" / "interior_workspace_config.json"
+    if not cfg_p.exists():
+        return {}
+    try:
+        return json.loads(cfg_p.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        print(f"WORKSPACE_CONFIG_WARN: Failed reading {cfg_p}: {exc}", flush=True)
+        return {}
+
+
+def resolve_tool(cfg_key: str, default_cmd: str) -> str:
+    ws = load_workspace_config()
+    val = str(ws.get(cfg_key, "")).strip()
+    if val and os.path.isfile(val):
+        return val
+    found = shutil.which(default_cmd)
+    return found or default_cmd
 
 
 def trap_ease(u: float, ramp: float = 0.12) -> float:
@@ -59,8 +75,17 @@ def trap_ease(u: float, ramp: float = 0.12) -> float:
     return area / total_area
 
 
+def cuda_explicitly_disabled() -> bool:
+    if "CUDA_VISIBLE_DEVICES" not in os.environ:
+        return False
+    val = os.environ["CUDA_VISIBLE_DEVICES"].strip()
+    return val in ("", "-1", "none", "None", "NoDevFiles")
+
+
 def query_nvidia_free_vram():
-    """Returns dict mapping normalized PCI bus ID (e.g. '0000:01:00') -> (gpu_name, free_mib)."""
+    """Returns dict mapping normalized PCI bus ID -> (gpu_name, free_mib)."""
+    if cuda_explicitly_disabled():
+        return {}
     res = {}
     try:
         out = subprocess.check_output(
@@ -77,28 +102,52 @@ def query_nvidia_free_vram():
     return res
 
 
-def configure_cycles_devices(min_free_mib=2200):
+def configure_cycles_devices(device_mode="auto", min_free_mib=2200):
     """
-    Auto-configure Cycles backend:
-      - RTX 20/30/40/50 -> OPTIX (RT Cores + native Tensor-Core GPU denoiser)
+    Safe Cycles device setup:
+      - device_mode == 'cpu' OR CUDA_VISIBLE_DEVICES=-1 -> immediately set CPU WITHOUT touching
+        CUDA/OptiX preferences (prevents Blender 4.5 segfault/exit-11 when CUDA is masked!).
+      - RTX 20/30/40/50 -> OPTIX (RT Cores + native GPU denoiser)
       - GTX 10/16       -> CUDA  (tiled CPU OIDN 384MB to avoid Windows commit OOM)
-      - Apple Silicon   -> METAL (native GPU/OIDN)
-      - No GPU          -> CPU   (tiled CPU OIDN 384MB)
+      - Apple Silicon   -> METAL
     Returns (backend_name, enabled_gpu_count, has_rtx_tensor_cores).
     """
-    prefs = bpy.context.preferences.addons["cycles"].preferences
+    scene = bpy.context.scene
+    if device_mode == "cpu":
+        scene.cycles.device = "CPU"
+        print("CYCLES_DEVICE_MODE: CPU (explicit --device cpu)")
+        return "CPU", 0, False
+
+    if cuda_explicitly_disabled() and platform.system() != "Darwin":
+        if device_mode == "gpu":
+            raise RuntimeError("Requested --device gpu, but CUDA_VISIBLE_DEVICES disables CUDA devices!")
+        scene.cycles.device = "CPU"
+        print("CYCLES_DEVICE_MODE: CPU (CUDA_VISIBLE_DEVICES hides CUDA; skipping GPU probing safely)")
+        return "CPU", 0, False
+
     vram_map = query_nvidia_free_vram()
-    has_rtx = any("rtx" in name.lower() or "ada" in name.lower() or "l40" in name.lower() or "a100" in name.lower() or "h100" in name.lower()
-                  for (name, _) in vram_map.values())
+    has_rtx = any(
+        k in name.lower()
+        for (name, _) in vram_map.values()
+        for k in ("rtx", "ada", "l40", "a100", "h100", "a6000", "a5000", "a4000")
+    )
 
     candidates = []
     if vram_map:
         candidates = ["OPTIX", "CUDA"] if has_rtx else ["CUDA"]
-    elif platform.system() == "Darwin":
+    elif platform.system() == "Darwin" and platform.machine() == "arm64":
         candidates = ["METAL"]
-    else:
+    elif device_mode == "gpu":
         candidates = ["OPTIX", "CUDA", "HIP", "ONEAPI"]
 
+    if not candidates:
+        if device_mode == "gpu":
+            raise RuntimeError("Requested --device gpu, but no compatible GPU was detected!")
+        scene.cycles.device = "CPU"
+        print("CYCLES_DEVICE_FALLBACK: CPU (no eligible GPU detected; skipped GPU probing safely)")
+        return "CPU", 0, False
+
+    prefs = bpy.context.preferences.addons["cycles"].preferences
     for backend in candidates:
         try:
             prefs.compute_device_type = backend
@@ -124,12 +173,13 @@ def configure_cycles_devices(min_free_mib=2200):
             else:
                 dev.use = False
         if enabled > 0:
-            bpy.context.scene.cycles.device = "GPU"
+            scene.cycles.device = "GPU"
             return backend, enabled, has_rtx
 
-    prefs.compute_device_type = "NONE"
-    bpy.context.scene.cycles.device = "CPU"
-    print("CYCLES_DEVICE_FALLBACK: CPU (no eligible GPU detected)")
+    if device_mode == "gpu":
+        raise RuntimeError(f"Requested --device gpu, but no GPU met min_free_mib={min_free_mib} MiB!")
+    scene.cycles.device = "CPU"
+    print("CYCLES_DEVICE_FALLBACK: CPU (no GPU met free VRAM threshold)")
     return "CPU", 0, False
 
 
@@ -188,10 +238,44 @@ def setup_camera_rig(scene, cam_cfg, fps, duration, shutter):
     return n_frames
 
 
+def is_valid_jpeg(path: str) -> bool:
+    if not os.path.isfile(path):
+        return False
+    sz = os.path.getsize(path)
+    if sz < 1024:
+        return False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(2)
+            f.seek(-2, os.SEEK_END)
+            tail = f.read(2)
+        return head == b"\xff\xd8" and tail == b"\xff\xd9"
+    except OSError:
+        return False
+
+
+def build_render_fingerprint(blend_path, mode, res_w, res_h, samples, fps, duration, cam_cfg):
+    st = os.stat(blend_path)
+    payload = {
+        "blend": os.path.abspath(blend_path),
+        "blend_size": st.st_size,
+        "blend_mtime": int(st.st_mtime),
+        "mode": mode,
+        "res": f"{res_w}x{res_h}",
+        "samples": samples,
+        "fps": fps,
+        "duration": duration,
+        "cam": cam_cfg,
+    }
+    raw = json.dumps(payload, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16], payload
+
+
 def encode_mp4(frames_dir, out_mp4, fps, width, height, crf=15):
+    ffmpeg_bin = resolve_tool("ffmpeg_exe", "ffmpeg")
     level = "5.1" if width > 1920 else "4.2"
     subprocess.run([
-        "ffmpeg", "-y", "-framerate", str(fps),
+        ffmpeg_bin, "-y", "-framerate", str(fps),
         "-i", os.path.join(frames_dir, "frame_%04d.jpg"),
         "-c:v", "libx264", "-preset", "slow" if crf <= 16 else "medium",
         "-crf", str(crf), "-profile:v", "high", "-level:v", level,
@@ -210,13 +294,18 @@ def parse_args():
     p.add_argument("--out-dir", required=True, help="Output directory (pick a drive with ample free space!)")
     p.add_argument("--mode", choices=["schematic", "photoreal"], default="schematic",
                    help="schematic = fast EEVEE Next 60fps ref; photoreal = full Cycles ArchViz cinema")
+    p.add_argument("--device", choices=["auto", "gpu", "cpu"], default="auto",
+                   help="Cycles compute device selection (default auto; use cpu to bypass GPU cleanly)")
     p.add_argument("--cam-config", help="Optional JSON file with p0, p1, p2, yaw_start, yaw_end, pitch_deg, lens, duration")
     p.add_argument("--res", default="", help="Override resolution WxH (defaults: 1920x1080 schematic, 2560x1440 photoreal)")
     p.add_argument("--samples", type=int, default=0, help="Override render samples (defaults: 12 schematic, 32 photoreal)")
     p.add_argument("--fps", type=int, default=0, help="Override FPS (defaults: 60 schematic, 24 photoreal)")
     p.add_argument("--preview", action="store_true", help="Render 4-6 checkpoint stills only")
+    p.add_argument("--overwrite", action="store_true", help="Ignore existing frame cache and re-render all frames")
     p.add_argument("--smooth-60fps", action="store_true", help="After photoreal 24/30fps render, also build 60fps DIS smooth MP4")
     p.add_argument("--force-tiled-oidn", action="store_true", help="Force 384MB tiled Intel OIDN 2.3+ even on RTX")
+    p.add_argument("--min-free-vram", type=int, default=3200,
+                   help="Minimum free GPU VRAM in MiB required to enable a GPU (default 3200)")
     p.add_argument("--start-frame", type=int, default=1)
     p.add_argument("--end-frame", type=int, default=0)
     return p.parse_args(argv)
@@ -224,6 +313,7 @@ def parse_args():
 
 def main():
     args = parse_args()
+    blend_abs = os.path.abspath(args.blend)
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
@@ -240,10 +330,10 @@ def main():
         "use_dof": (args.mode == "photoreal"),
     }
     if args.cam_config and os.path.exists(args.cam_config):
-        with open(args.cam_config, "r", encoding="utf-8") as cf:
+        with open(args.cam_config, "r", encoding="utf-8-sig") as cf:
             cam_cfg.update(json.load(cf))
 
-    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(args.blend))
+    bpy.ops.wm.open_mainfile(filepath=blend_abs)
     scene = bpy.context.scene
     scene.view_settings.view_transform = "AgX"
     try:
@@ -307,8 +397,11 @@ def main():
     samples = args.samples or 32
 
     scene.render.engine = "CYCLES"
-    backend, gpu_cnt, has_rtx = configure_cycles_devices(min_free_mib=2200)
-    use_native_gpu_denoise = (backend == "OPTIX" and has_rtx and not args.force_tiled_oidn) or (backend == "METAL" and not args.force_tiled_oidn)
+    backend, gpu_cnt, has_rtx = configure_cycles_devices(device_mode=args.device, min_free_mib=args.min_free_vram)
+    use_native_gpu_denoise = (
+        (backend == "OPTIX" and has_rtx and not args.force_tiled_oidn)
+        or (backend == "METAL" and not args.force_tiled_oidn)
+    )
 
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
@@ -418,7 +511,7 @@ def main():
         if args.preview:
             prev_dir = os.path.join(out_dir, "photoreal_preview")
             os.makedirs(prev_dir, exist_ok=True)
-            checks = [1, int(n_frames * 0.25), int(n_frames * 0.52), n_frames]
+            checks = [1, max(1, int(n_frames * 0.25)), max(1, int(n_frames * 0.52)), n_frames]
             times = []
             for pf in checks:
                 t0 = time.time()
@@ -434,14 +527,35 @@ def main():
 
         frames_dir = os.path.join(out_dir, f"photoreal_frames_{res_h}p_{fps}fps")
         os.makedirs(frames_dir, exist_ok=True)
+
+        # Smart cache validation: invalidate stale frames if blend/camera/settings changed or --overwrite set!
+        fp_hash, fp_meta = build_render_fingerprint(blend_abs, args.mode, res_w, res_h, samples, fps, duration, cam_cfg)
+        meta_path = os.path.join(frames_dir, ".render_meta.json")
+        cache_valid = False
+        if not args.overwrite and os.path.isfile(meta_path):
+            try:
+                prev_meta = json.loads(Path(meta_path).read_text(encoding="utf-8-sig"))
+                if prev_meta.get("fingerprint") == fp_hash:
+                    cache_valid = True
+                else:
+                    print("CACHE_INVALIDATED: Scene, camera or render settings changed — re-rendering cleanly.")
+            except Exception:
+                pass
+        if not cache_valid:
+            for old_f in Path(frames_dir).glob("frame_*.jpg"):
+                try:
+                    old_f.unlink()
+                except OSError:
+                    pass
+            Path(meta_path).write_text(json.dumps({"fingerprint": fp_hash, "meta": fp_meta}, indent=2), encoding="utf-8")
+
         f_start = args.start_frame
         f_end = args.end_frame if args.end_frame > 0 else n_frames
-        total = f_end - f_start + 1
         t0 = time.time()
         rendered = 0
         for idx, fnum in enumerate(range(f_start, f_end + 1), 1):
             out_p = os.path.join(frames_dir, f"frame_{fnum:04d}.jpg")
-            if os.path.exists(out_p) and os.path.getsize(out_p) > 20000:
+            if cache_valid and is_valid_jpeg(out_p):
                 continue
             ft0 = time.time()
             render_one(fnum, out_p)
@@ -459,11 +573,13 @@ def main():
         if args.smooth_60fps and fps < 60:
             smooth_py = os.path.join(SCRIPT_DIR, "smooth_2k_60fps.py")
             mp4_60 = os.path.join(out_dir, f"Blender_Cycles_Photoreal_{tag}_{duration}s_60fps.mp4")
-            py_exe = "python" if os.name == "nt" else "python3"
+            py_exe = resolve_tool("python_exe", "python" if os.name == "nt" else "python3")
             subprocess.run([py_exe, smooth_py, "--input", mp4_raw, "--output", mp4_60, "--fps", "60", "--crf", "15"], check=True)
     finally:
         if oidn_eng:
             oidn_eng.close()
+        if os.path.isdir(pass_tmp):
+            shutil.rmtree(pass_tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

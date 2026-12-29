@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Interior Workspace Setup — Zero-Dependency System, GPU, Disk & Toolchain Auditor.
+Interior Workspace Setup — Zero-Dependency System, GPU, Disk, Skills & Toolchain Auditor.
 
 Uses ONLY Python standard library so it runs reliably on a brand-new machine before
-any pip packages are installed. Detects OS, CPU, RAM, Windows commit headroom,
-all NVIDIA/Apple GPUs + free VRAM, all drives & free space, Blender 4.5+, FFmpeg,
-OpenImageDenoise library, installed Python packages, and predicts 2K Cycles ETA.
+any pip packages are installed. Reads ~/.agents/interior_workspace_config.json with
+utf-8-sig (handles Windows PowerShell BOM cleanly with explicit diagnostics) and warns
+about tight system drives, high Windows commit usage, missing PATH entries, or missing
+companion skill.
 """
 import argparse
 import glob
@@ -26,6 +27,16 @@ def run_cmd(cmd, timeout=8):
         return True, out.strip()
     except Exception as e:
         return False, str(e)
+
+
+def load_workspace_config():
+    cfg_p = Path.home() / ".agents" / "interior_workspace_config.json"
+    if not cfg_p.exists():
+        return {}, False, ""
+    try:
+        return json.loads(cfg_p.read_text(encoding="utf-8-sig")), True, ""
+    except Exception as exc:
+        return {}, True, f"Failed to parse {cfg_p}: {exc}"
 
 
 def detect_disks():
@@ -130,28 +141,19 @@ def detect_ram_and_commit():
     return info
 
 
-def find_blender():
+def find_blender(ws_cfg):
     candidates = []
-    w = shutil.which("blender")
-    if w:
-        candidates.append(w)
-
-    # Check saved workspace config
-    ws_cfg = Path.home() / ".agents" / "interior_workspace_config.json"
-    if ws_cfg.exists():
-        try:
-            cfg = json.loads(ws_cfg.read_text(encoding="utf-8"))
-            if cfg.get("blender_exe") and os.path.exists(cfg["blender_exe"]):
-                candidates.append(cfg["blender_exe"])
-        except Exception:
-            pass
+    in_path = shutil.which("blender")
+    if in_path:
+        candidates.append(in_path)
+    if ws_cfg.get("blender_exe") and os.path.exists(ws_cfg["blender_exe"]):
+        candidates.append(ws_cfg["blender_exe"])
 
     if os.name == "nt":
         patterns = [
             r"C:\Program Files\Blender Foundation\Blender*\blender.exe",
             r"D:\blender.exe",
             r"D:\Blender*\blender.exe",
-            r"*\InteriorEcosystem\Blender*\**\blender.exe",
         ]
         for drive in ("C:", "D:", "E:", "F:"):
             if os.path.exists(drive + "\\"):
@@ -180,7 +182,6 @@ def find_blender():
             if ok:
                 m = re.search(r"Blender\s+(\d+\.\d+(?:\.\d+)?)", out)
                 ver = m.group(1) if m else "unknown"
-                # Locate bundled OIDN library
                 bdir = os.path.dirname(os.path.abspath(c))
                 oidn = ""
                 for sub in ("blender.shared", "lib", os.path.join("..", "Resources", "lib")):
@@ -188,37 +189,52 @@ def find_blender():
                     if os.path.isdir(d) and any("openimagedenoise" in f.lower() for f in os.listdir(d)):
                         oidn = d
                         break
-                return {"found": True, "path": c, "version": ver, "oidn_dir": oidn}
-    return {"found": False, "path": "", "version": "", "oidn_dir": ""}
+                return {"found": True, "path": c, "version": ver, "oidn_dir": oidn, "in_path": bool(in_path)}
+    return {"found": False, "path": "", "version": "", "oidn_dir": "", "in_path": False}
 
 
-def find_ffmpeg():
-    ff = shutil.which("ffmpeg")
-    fp = shutil.which("ffprobe")
+def find_ffmpeg(ws_cfg):
+    in_path = shutil.which("ffmpeg")
+    ff = in_path or (ws_cfg.get("ffmpeg_exe") if ws_cfg.get("ffmpeg_exe") and os.path.isfile(ws_cfg.get("ffmpeg_exe")) else "")
+    fp = shutil.which("ffprobe") or ""
     if not ff and os.name == "nt":
         for drive in ("D:", "C:", "E:", "F:"):
             for m in glob.glob(f"{drive}\\InteriorEcosystem\\ffmpeg**\\bin\\ffmpeg.exe", recursive=True):
                 ff = m
-                fp_cand = os.path.join(os.path.dirname(m), "ffprobe.exe")
-                if os.path.isfile(fp_cand):
-                    fp = fp_cand
                 break
             if ff:
                 break
+    if ff and not fp:
+        cand = os.path.join(os.path.dirname(ff), "ffprobe.exe" if os.name == "nt" else "ffprobe")
+        if os.path.isfile(cand):
+            fp = cand
     ver = ""
     if ff:
         ok, out = run_cmd([ff, "-version"])
         if ok:
             ver = out.splitlines()[0]
-    return {"found": bool(ff), "ffmpeg": ff or "", "ffprobe": fp or "", "version": ver}
+    return {"found": bool(ff), "ffmpeg": ff or "", "ffprobe": fp or "", "version": ver, "in_path": bool(in_path)}
+
+
+def check_skills_presence():
+    here_skills = Path(__file__).resolve().parents[2]
+    home_skills = Path.home() / ".agents" / "skills"
+    found = {}
+    for name in ("interior-workspace-setup", "interior-design-pipeline"):
+        p1 = here_skills / name / "SKILL.md"
+        p2 = home_skills / name / "SKILL.md"
+        if p1.is_file():
+            found[name] = str(p1.parent)
+        elif p2.is_file():
+            found[name] = str(p2.parent)
+        else:
+            found[name] = ""
+    return found
 
 
 def check_python_packages():
     pkgs = {"PIL": "pillow", "fitz": "pymupdf", "cv2": "opencv-python", "numpy": "numpy", "requests": "requests"}
-    status = {}
-    for mod, pip_name in pkgs.items():
-        status[pip_name] = importlib.util.find_spec(mod) is not None
-    return status
+    return {pip_name: (importlib.util.find_spec(mod) is not None) for mod, pip_name in pkgs.items()}
 
 
 def estimate_render_profile(gpus):
@@ -256,27 +272,49 @@ def estimate_render_profile(gpus):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Audit system hardware, disks & tools for Interior Design Pipeline")
+    p = argparse.ArgumentParser(description="Audit system hardware, disks, skills & tools for Interior Design Pipeline")
     p.add_argument("--json-out", help="Optional path to write full JSON audit report")
     args = p.parse_args()
 
+    ws_cfg, cfg_exists, cfg_err = load_workspace_config()
     disks = detect_disks()
     gpus = detect_gpus()
     ram = detect_ram_and_commit()
-    blender = find_blender()
-    ffmpeg = find_ffmpeg()
+    blender = find_blender(ws_cfg)
+    ffmpeg = find_ffmpeg(ws_cfg)
     pkgs = check_python_packages()
+    skills = check_skills_presence()
     profile = estimate_render_profile(gpus)
 
     best_drive = disks[0]["mount"] if disks else str(Path.home())
-    if os.name == "nt":
-        rec_workspace = os.path.join(best_drive, "InteriorEcosystem")
-    else:
-        rec_workspace = str(Path.home() / "InteriorEcosystem")
+    rec_workspace = os.path.join(best_drive, "InteriorEcosystem") if os.name == "nt" else str(Path.home() / "InteriorEcosystem")
 
-    proxy_url = os.environ.get("INTERIOR_PROXY_URL", "").strip()
+    warnings = []
+    if cfg_err:
+        warnings.append(cfg_err)
+    elif not cfg_exists:
+        warnings.append("~/.agents/interior_workspace_config.json not found (run install_ecosystem to create it).")
+    if not skills.get("interior-design-pipeline"):
+        warnings.append("Companion skill 'interior-design-pipeline' is missing!")
+    if blender["found"] and not blender["in_path"]:
+        warnings.append(f"Blender found at {blender['path']}, but is not on current shell PATH.")
+    if os.name == "nt":
+        c_disk = next((d for d in disks if d["mount"].upper().startswith("C:")), None)
+        if c_disk and c_disk["free_gb"] < 2.0:
+            warnings.append(f"System drive C:\\ has only {c_disk['free_gb']} GB free! Direct TEMP & renders to {best_drive}.")
+        if ram["win_commit_used_pct"] is not None and ram["win_commit_used_pct"] >= 90.0:
+            warnings.append(f"Windows commit memory is {ram['win_commit_used_pct']}% used! Use tiled OIDN (maxMemoryMB=384) and free C: space.")
+
+    proxy_url = os.environ.get("INTERIOR_PROXY_URL", "").strip() or str(ws_cfg.get("proxy_url", "")).strip()
     proxy_tok = os.environ.get("INTERIOR_USER_TOKEN", "").strip()
     minimax_key = os.environ.get("MINIMAX_API_KEY", "").strip()
+
+    core_ok = bool(
+        blender["found"]
+        and ffmpeg["found"]
+        and not any(not v for v in pkgs.values())
+        and all(bool(v) for v in skills.values())
+    )
 
     report = {
         "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
@@ -285,6 +323,9 @@ def main():
         "ram": ram,
         "disks": disks,
         "recommended_workspace_root": rec_workspace,
+        "workspace_config_present": cfg_exists,
+        "workspace_config_error": cfg_err,
+        "skills": skills,
         "gpus": gpus,
         "render_profile": profile,
         "blender": blender,
@@ -296,7 +337,8 @@ def main():
             "proxy_url": proxy_url,
             "direct_minimax_key_configured": bool(minimax_key),
         },
-        "ready_for_pipeline": bool(blender["found"] and ffmpeg["found"] and not any(not v for v in pkgs.values())),
+        "warnings": warnings,
+        "ready_for_pipeline": core_ok,
     }
 
     if args.json_out:
@@ -304,13 +346,14 @@ def main():
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print("=" * 68)
+    print("=" * 70)
     print("  INTERIOR DESIGN ECOSYSTEM — HARDWARE & ENVIRONMENT AUDIT")
-    print("=" * 68)
+    print("=" * 70)
     print(f"OS / CPU   : {report['os']} | {report['cpu_cores']} logical cores")
     print(f"RAM        : total={ram['total_ram_gb']} GB | free={ram['free_ram_gb']} GB | Win commit={ram['win_commit_used_pct']}%")
     print("Disks      : " + ", ".join(f"{d['mount']} ({d['free_gb']} GB free / {d['total_gb']} GB)" for d in disks))
     print(f"Best Root  : {rec_workspace}")
+    print("Skills     : " + ", ".join(f"{k}={'OK' if v else 'MISSING'}" for k, v in skills.items()))
     if gpus:
         for g in gpus:
             print(f"GPU [{g['index']}]    : {g['name']} | free={g['free_mib']}/{g['total_mib']} MiB | {g['cycles_backend']}")
@@ -320,10 +363,15 @@ def main():
     print(f"Blender    : {'OK ' + blender['version'] + ' (' + blender['path'] + ')' if blender['found'] else 'MISSING (needs Blender 4.5 LTS)'}")
     print(f"OIDN Lib   : {blender['oidn_dir'] or 'not found'}")
     print(f"FFmpeg     : {'OK (' + ffmpeg['ffmpeg'] + ')' if ffmpeg['found'] else 'MISSING'}")
-    print(f"Python Pkgs: " + ", ".join(f"{k}={'OK' if v else 'MISSING'}" for k, v in pkgs.items()))
+    print("Python Pkgs: " + ", ".join(f"{k}={'OK' if v else 'MISSING'}" for k, v in pkgs.items()))
     print(f"VDS Proxy  : {'CONFIGURED (' + proxy_url + ')' if report['api_connection']['vds_proxy_configured'] else 'not set (optional)'}")
-    print(f"READY?     : {'YES - READY TO RUN' if report['ready_for_pipeline'] else 'SETUP REQUIRED (run install_ecosystem)'}")
-    print("=" * 68)
+    if warnings:
+        print("WARNINGS   :")
+        for w in warnings:
+            print(f"  - {w}")
+    status_lbl = "YES - READY (WITH WARNINGS ABOVE)" if (core_ok and warnings) else ("YES - READY TO RUN" if core_ok else "SETUP REQUIRED (run install_ecosystem)")
+    print(f"READY?     : {status_lbl}")
+    print("=" * 70)
 
 
 if __name__ == "__main__":

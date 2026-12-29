@@ -11,7 +11,9 @@ Outputs:
 import argparse
 import json
 import os
+import re
 import shutil
+import sys
 from pathlib import Path
 
 import fitz
@@ -89,12 +91,24 @@ def draw_header_footer(draw, header_left, section_title, footer_left, page_num, 
     draw.text((96, PH - 58), footer_left, font=fnt(FONT_REG, 20), fill=c_foot)
 
 
+def parse_money(val) -> float:
+    s = str(val or "").replace("\xa0", "").replace(" ", "").replace(",", ".")
+    m = re.search(r"(\d+(?:\.\d+)?)", s)
+    return float(m.group(1)) if m else 0.0
+
+
+def format_rub(amount: float) -> str:
+    n = int(round(amount))
+    return f"{n:,}".replace(",", " ") + " ₽"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Stage 2: Build minimalist PDF lookbook + clean client folder")
     parser.add_argument("--config", required=True, help="Path to lookbook_config.json")
+    parser.add_argument("--strict-bom", action="store_true", help="Exit non-zero if provided total_sum disagrees with row totals")
     args = parser.parse_args()
 
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8-sig"))
     out_root = Path(cfg["output_root"])
     out_img = out_root / "Изображения"
     out_vid = out_root / "Видео"
@@ -258,7 +272,19 @@ def main():
 
             d.rectangle([96, ry + 12, 2304, ry + 84], fill=(240, 236, 228), outline=ACCENT, width=2)
             d.text((126, ry + 32), pdef.get("total_label", "ИТОГО ПО ВЕДОМОСТИ"), font=fnt(FONT_SEMI, 26), fill=INK)
-            tot_str = pdef.get("total_sum", "")
+
+            calc_sum = sum(parse_money(r.get("total")) or (parse_money(r.get("price")) * float(r.get("qty") or 1)) for r in rows)
+            tot_str = str(pdef.get("total_sum", "")).strip()
+            if not tot_str and calc_sum > 0:
+                tot_str = format_rub(calc_sum)
+            elif tot_str and calc_sum > 0:
+                given_sum = parse_money(tot_str)
+                if abs(given_sum - calc_sum) > 1.0:
+                    msg = f"BOM_TOTAL_MISMATCH_WARNING: provided total_sum='{tot_str}' ({given_sum:.0f}) != sum of rows ({calc_sum:.0f})"
+                    print(msg, flush=True)
+                    if args.strict_bom:
+                        sys.exit(2)
+
             tw_tot = d.textbbox((0, 0), tot_str, font=fnt(FONT_SEMI, 32))[2]
             d.text((2274 - tw_tot, ry + 28), tot_str, font=fnt(FONT_SEMI, 32), fill=INK)
 

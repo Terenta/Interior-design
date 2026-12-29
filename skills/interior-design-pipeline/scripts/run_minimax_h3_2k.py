@@ -51,15 +51,15 @@ def resolve_connection(key_file: str = ""):
     proxy_url = os.environ.get("INTERIOR_PROXY_URL", "").strip().rstrip("/")
     user_token = os.environ.get("INTERIOR_USER_TOKEN", "").strip()
 
-    # Fallback: read proxy settings saved by interior-workspace-setup (~/.agents/interior_workspace_config.json)
+    # Fallback: read proxy_url saved by interior-workspace-setup (utf-8-sig handles optional BOM!)
     ws_cfg_path = Path.home() / ".agents" / "interior_workspace_config.json"
     if (not proxy_url or not user_token) and ws_cfg_path.exists():
         try:
-            ws = json.loads(ws_cfg_path.read_text(encoding="utf-8"))
+            ws = json.loads(ws_cfg_path.read_text(encoding="utf-8-sig"))
             proxy_url = proxy_url or str(ws.get("proxy_url", "")).strip().rstrip("/")
             user_token = user_token or str(ws.get("user_token", "")).strip()
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"WORKSPACE_CONFIG_WARN: Failed reading {ws_cfg_path}: {exc}", flush=True)
 
     if proxy_url and user_token:
         return "vds_proxy", proxy_url, user_token
@@ -150,22 +150,29 @@ Transform @video1 into a hyper-photorealistic 2K architectural real-estate walkt
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Stage 4: MiniMax-H3 2K API runner (Direct or VDS Proxy)")
+    parser = argparse.ArgumentParser(
+        description="Stage 4: Video Design Book exporter & MiniMax-H3 2K API runner (safe dry-run by default!)"
+    )
     parser.add_argument("--config", required=True, help="Path to video_job_config.json")
-    parser.add_argument("--dry-run", action="store_true", help="Inspect payload, cost & balance without generating")
-    parser.add_argument("--export-manual-pack", help="Optional folder path to also export Pack 1 (Manual Upload)")
+    parser.add_argument("--dry-run", action="store_true", help="Pre-flight preview only (DEFAULT behavior)")
+    parser.add_argument("--execute", action="store_true", help="REQUIRED to actually submit paid generation to API")
+    parser.add_argument("--confirm-max-usd", type=float, default=None,
+                        help="Optional spend guard: abort if estimated USD exceeds this ceiling")
+    parser.add_argument("--export-manual-pack", nargs="?", const="AUTO", default=None,
+                        help="Export Video Design Book + Manual Upload Pack (optional folder path; defaults to <output_dir>/01_Manual_Upload_Pack)")
     parser.add_argument("--key-file", default="", help="Optional fallback path to local MiniMax API key file")
     args = parser.parse_args()
 
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8-sig"))
     out_dir = Path(cfg["output_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
     video_path = Path(cfg["reference_video"])
     ref_imgs = prepare_clean_ref_images(cfg["reference_images"], out_dir / "refs_prepared")
 
-    if args.export_manual_pack:
-        export_manual_pack(cfg, video_path, ref_imgs, Path(args.export_manual_pack))
+    if args.export_manual_pack is not None:
+        pack_target = (out_dir / "01_Manual_Upload_Pack") if args.export_manual_pack == "AUTO" else Path(args.export_manual_pack)
+        export_manual_pack(cfg, video_path, ref_imgs, pack_target)
 
     model = cfg.get("model", "MiniMax-H3")
     resolution = cfg.get("resolution", "2K")
@@ -216,6 +223,9 @@ def main():
     print(f"Connection : {mode} ({base_url}) | token={masked}")
     print(f"Model      : {model} | Resolution={resolution} | Duration={duration}s | Ratio={ratio} | Audio={generate_audio}")
     print(f"Prompt     : {len(prompt)} chars (limit 7000)")
+    print("--- PROMPT TEXT ---")
+    print(prompt)
+    print("--- END PROMPT ---")
     print(f"Video      : {video_path} ({video_path.stat().st_size/1048576:.2f} MB)")
     print(f"Images ({len(ref_imgs)}) : " + ", ".join(p.name for p in ref_imgs))
     print(f"Payload    : {payload_mb:.2f} MB (API limit: 64.00 MB)")
@@ -232,9 +242,13 @@ def main():
         print("ERROR: Payload exceeds safe 62 MB threshold (API hard cap 64 MB). Compress video or images.")
         sys.exit(1)
 
-    if args.dry_run:
-        print("DRY_RUN_OK: No API credits spent. Waiting for explicit user approval.")
+    if args.dry_run or not args.execute:
+        print("DRY_RUN_OK: Safe preview mode (default). Pass --execute --confirm-max-usd <USD> after explicit user approval to submit.")
         return
+
+    if args.confirm_max_usd is not None and est_cost > args.confirm_max_usd + 1e-6:
+        print(f"ERROR: Estimated cost ${est_cost:.2f} exceeds --confirm-max-usd ${args.confirm_max_usd:.2f}. Aborting.")
+        sys.exit(1)
 
     if not token:
         print("ERROR: Neither INTERIOR_PROXY_URL+INTERIOR_USER_TOKEN nor MINIMAX_API_KEY is configured.")

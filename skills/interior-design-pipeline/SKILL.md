@@ -50,13 +50,13 @@ description: >-
 - **Библия фотореализма в Blender 4.5+ Cycles (уровень Corona/V-Ray):**
   [references/05_blender_archviz_cycles_bible.md](./references/05_blender_archviz_cycles_bible.md)
 - **Скрипты автоматизации:**
-  - [scripts/audit_inputs.py](./scripts/audit_inputs.py) — аудит PDF, ведомости с фото и гигантских коллажей
-  - [scripts/build_client_lookbook.py](./scripts/build_client_lookbook.py) — мастеринг `2560×1440` фото + бежево-графитовый PDF Дизайн-бук
-  - [scripts/generate_pbr_textures.py](./scripts/generate_pbr_textures.py) — генератор 11 наборов 2K PBR-текстур (паркет, дуб, велюр, ткани, сетка, шторы, штукатурка, книги) с JSON-палитрой
+  - [scripts/audit_inputs.py](./scripts/audit_inputs.py) — аудит PDF, ведомости с фото и гигантских коллажей *(для `.xlsx` ведомости предварительно экспортируй таблицу в PDF или разбери через `openpyxl`)*
+  - [scripts/build_client_lookbook.py](./scripts/build_client_lookbook.py) — мастеринг `2560×1440` фото + бежево-графитовый PDF Дизайн-бук со сверкой суммы ведомости (`--strict-bom`)
+  - [scripts/generate_pbr_textures.py](./scripts/generate_pbr_textures.py) — генератор 11 наборов PBR-текстур (`2048px` для главных поверхностей: паркет, дуб, велюр, покрывало, плед, шторы; `1024px`/`512px` для вторичных карт: букле, рулонная штора, штукатурка, перфорированная сетка, книги) с JSON-палитрой
   - [scripts/oidn_tiled_helper.py](./scripts/oidn_tiled_helper.py) — официальный тайловый Intel OIDN 2.3+ (`maxMemoryMB=384`) + линейный HDR Fog Glow
-  - [scripts/render_blender_walkthrough.py](./scripts/render_blender_walkthrough.py) — **Dual-Mode рендер-движок Blender 4.5+** (`--mode schematic` EEVEE Next 60fps И `--mode photoreal` Cycles OptiX/CUDA 2K + автоподбор GPU по VRAM + возобновляемость + 60fps DIS)
-  - [scripts/run_minimax_h3_2k.py](./scripts/run_minimax_h3_2k.py) — сборка **Видео-дизайн-бука** (`01_Manual_Upload_Pack/`) + запуск `MiniMax-H3 2K` (напрямую или через VDS-прокси)
-  - [scripts/smooth_2k_60fps.py](./scripts/smooth_2k_60fps.py) — бесплатное локальное сглаживание `2K 24fps → 2K 60fps` (bidirectional DIS optical flow)
+  - [scripts/render_blender_walkthrough.py](./scripts/render_blender_walkthrough.py) — **Dual-Mode рендер-движок Blender 4.5+** (`--mode schematic` EEVEE Next 60fps И `--mode photoreal` Cycles OptiX/CUDA/CPU 2K + `--device auto|gpu|cpu`, умный кэш `.render_meta.json`, автоподбор GPU по VRAM и 60fps DIS)
+  - [scripts/run_minimax_h3_2k.py](./scripts/run_minimax_h3_2k.py) — сборка **Видео-дизайн-бука** (`01_Manual_Upload_Pack/`) + безопасный превью-режим по умолчанию (реальная отправка в API только с `--execute --confirm-max-usd <USD>`)
+  - [scripts/smooth_2k_60fps.py](./scripts/smooth_2k_60fps.py) — потоковое бесплатное сглаживание `2K 24fps → 2K 60fps` (~25 МБ RAM, ровно `600` кадров = `10.000 с`)
 - **Примеры конфигов:** [examples/](./examples/) (`lookbook_config`, `video_job_config`, `blender_camera_config`, `pbr_palette_config`)
 - **Сервер командного VDS-прокси:** [vds_proxy/](./vds_proxy/)
 
@@ -127,7 +127,7 @@ description: >-
    ```powershell
    python "<SKILL_DIR>\scripts\generate_pbr_textures.py" --out "<OUT_DIR>\textures" --palette "<ПАПКА_ПРОЕКТА>\pbr_palette.json"
    ```
-3. Построй в Blender 4.5+ точную 3D-сцену 1:20 (`room_scene.blend`), **полностью считывающую архитектуру помещения** (стены, проёмы, подоконники, потолочная ниша для штор, плинтусы, радиаторы, точные габариты корпусной и мягкой мебели, обрезанные по рамке реальные постеры/картины, 3-мм теневые зазоры, все правки с Этапа 1).
+3. Построй в Blender 4.5+ индивидуальную точную 3D-сцену 1:20 (`room_scene.blend`) по замерам из `00_audit` *(3D-геометрию комнаты собирает агент/дизайнер под конкретный обмерный план, а `render_blender_walkthrough.py` отвечает за аналитическую камеру, свет/рендер, GPU/CPU, денойзер и 60fps)* — учитывая стены, проёмы, подоконники, потолочную нишу штор, плинтусы, радиаторы, точные габариты мебели, обрезанные по рамке постеры, 3-мм теневые зазоры и все правки с Этапа 1.
 4. **Перед запуском рендера спроси пользователя, какой режим Blender нужен сейчас (или оба по очереди):**
 
 ### Режим 3A · Схематичный / Базовый PBR-прогон (для ИИ-видеогенерации)
@@ -160,23 +160,19 @@ description: >-
 После одобрения Blender-пролёта (Режим 3A или 3B):
 
 ### 4.1. Сборка Видео-дизайн-бука и Ручного пакета (`01_Manual_Upload_Pack\`)
-Запусти скрипт с флагом `--export-manual-pack --dry-run`:
+Запусти скрипт (по умолчанию работает в **безопасном dry-run режиме** без запросов к платному API!):
 ```powershell
-python "<SKILL_DIR>\scripts\run_minimax_h3_2k.py" --config "<ПАПКА_ПРОЕКТА>\video_job_config.json" --export-manual-pack --dry-run
+python "<SKILL_DIR>\scripts\run_minimax_h3_2k.py" --config "<ПАПКА_ПРОЕКТА>\video_job_config.json" --export-manual-pack "<ПАПКА_ПРОЕКТА>\01_Manual_Upload_Pack"
 ```
 Скрипт автоматически соберёт в `01_Manual_Upload_Pack\`:
 - **`VIDEO_PRODUCTION_BOOK.md`** — полный **Дизайн-бук для генерации видео**: раскадровка по секундам, пронумерованная привязка каждого фотореференса и видео-референса, готовые промпты под **Higgsfield / Kling O1 / Hailuo AI Web / Google Flow (Veo)**, чек-лист настроек и таблица сравнения (`Blender Cycles 2K $0.00` vs `MiniMax-H3 2K $2.64`).
 - `RefVideo_*.mp4` (чистый 60fps пролёт из Blender) + 5–6 строго согласованных `1920×1080` фотореференсов *(без изометрического 3D-плана сверху и без конфликтующего декора!)*.
 
 ### 4.2. Финансовый гейт и запуск MiniMax-H3 2K API / VDS-прокси
-1. **ОБЯЗАТЕЛЬНЫЙ ФИНАНСОВЫЙ ГЕЙТ №4:** перед любой платной генерацией покажи пользователю вывод `--dry-run`:
-   - точный список входных файлов (видео + фото) и размер JSON payload (`≤ 64 МБ`);
-   - полный текст промпта (`≤ 7 000` симв.);
-   - модель (`MiniMax-H3`), разрешение (`2K` или `768P`), длительность (`10 с`), режим (`VDS-прокси` + остаток квоты или прямой `MINIMAX_API_KEY`);
-   - **точный прогноз стоимости** (`2K 10с + 6 фото = $2.64`, `768P 10с + 5 фото = $1.60`).
-2. **Только после явного «ок» пользователя** запусти генерацию:
+1. **ОБЯЗАТЕЛЬНЫЙ ФИНАНСОВЫЙ ГЕЙТ №4:** перед любой платной генерацией покажи пользователю полный вывод превью (включая **полный текст промпта**, список файлов, размер payload `≤ 64 МБ`, модель/разрешение, режим подключения/остаток квоты и **точный прогноз стоимости**: `2K 10с + 6 фото = $2.64`, `768P 10с + 5 фото = $1.60`).
+2. **Только после явного «ок» пользователя** запусти генерацию с явными флагами `--execute --confirm-max-usd <ПРЕДЕЛ>`:
    ```powershell
-   python "<SKILL_DIR>\scripts\run_minimax_h3_2k.py" --config "<ПАПКА_ПРОЕКТА>\video_job_config.json"
+   python "<SKILL_DIR>\scripts\run_minimax_h3_2k.py" --config "<ПАПКА_ПРОЕКТА>\video_job_config.json" --execute --confirm-max-usd 2.70
    ```
 3. После скачивания оригинала `2K @ 24 fps`:
    - Проверь покадрово через `read_file` (`VideoOptions` 2 fps + 2 стоп-кадра в `high` разрешении).
