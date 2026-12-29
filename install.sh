@@ -2,71 +2,52 @@
 set -euo pipefail
 
 echo ""
-echo "=========================================================="
-echo "  Interior Design Pipeline Skill - macOS / Linux Installer"
-echo "=========================================================="
+echo "=================================================================="
+echo "  Interior Design Ecosystem — macOS / Linux 1-Command Installer"
+echo "  Skills: interior-design-pipeline + interior-workspace-setup"
+echo "=================================================================="
 echo ""
 
 REPO_TAR="https://github.com/Terenta/Interior-design/archive/refs/heads/main.tar.gz"
-SKILL_DEST="${HOME}/.agents/skills/interior-design-pipeline"
+SKILLS_ROOT="${HOME}/.agents/skills"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "[1/4] Downloading skill from github.com/Terenta/Interior-design ..."
+echo "[1/3] Downloading skills from github.com/Terenta/Interior-design ..."
 curl -fsSL "$REPO_TAR" -o "$TMP_DIR/repo.tar.gz"
 
-echo "[2/4] Extracting skill into $SKILL_DEST ..."
+echo "[2/3] Installing BOTH skills into $SKILLS_ROOT ..."
 tar -xzf "$TMP_DIR/repo.tar.gz" -C "$TMP_DIR"
 EXTRACTED_ROOT="$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-SKILL_SRC="$EXTRACTED_ROOT/skills/interior-design-pipeline"
 
-if [ ! -f "$SKILL_SRC/SKILL.md" ]; then
-  echo "ERROR: SKILL.md not found in downloaded archive!" >&2
-  exit 1
-fi
-
-rm -rf "$SKILL_DEST"
-mkdir -p "$(dirname "$SKILL_DEST")"
-cp -R "$SKILL_SRC" "$SKILL_DEST"
-chmod +x "$SKILL_DEST/scripts/"*.py "$SKILL_DEST/vds_proxy/manage_users.py" 2>/dev/null || true
-echo "  Installed: $SKILL_DEST"
-
-echo "[3/4] Checking Python dependencies ..."
-if command -v python3 >/dev/null 2>&1; then
-  read -r -p "Install/update Python packages (pillow, pymupdf, opencv-python, numpy)? [Y/n] " ans </dev/tty || ans="n"
-  if [[ -z "$ans" || "$ans" =~ ^[Yy]$ ]]; then
-    python3 -m pip install --upgrade --quiet -r "$EXTRACTED_ROOT/requirements.txt"
-    echo "  Python dependencies ready."
+mkdir -p "$SKILLS_ROOT"
+for SKILL_NAME in interior-design-pipeline interior-workspace-setup; do
+  SRC="$EXTRACTED_ROOT/skills/$SKILL_NAME"
+  DST="$SKILLS_ROOT/$SKILL_NAME"
+  if [ ! -f "$SRC/SKILL.md" ]; then
+    echo "ERROR: SKILL.md not found for $SKILL_NAME!" >&2
+    exit 1
   fi
-else
-  echo "  python3 not found (skipping pip install)."
-fi
+  rm -rf "$DST"
+  cp -R "$SRC" "$DST"
+  chmod +x "$DST/scripts/"*.py "$DST/scripts/"*.sh 2>/dev/null || true
+  echo "  Installed: $DST"
+done
+chmod +x "$SKILLS_ROOT/interior-design-pipeline/vds_proxy/manage_users.py" 2>/dev/null || true
 
-echo "[4/4] Optional: Connect to team MiniMax-H3 VDS Proxy"
-echo "  (Press Enter to skip)"
-read -r -p "INTERIOR_PROXY_URL (e.g. https://video-api.yourdomain.ru): " PROXY_URL </dev/tty || PROXY_URL=""
-if [ -n "${PROXY_URL:-}" ]; then
-  PROXY_URL="${PROXY_URL%/}"
-  read -r -p "INTERIOR_USER_TOKEN: " USER_TOK </dev/tty || USER_TOK=""
-  if [ -n "${USER_TOK:-}" ]; then
-    SHELL_RC="${HOME}/.zshrc"
-    [ -n "${BASH_VERSION:-}" ] && [ -f "${HOME}/.bashrc" ] && SHELL_RC="${HOME}/.bashrc"
-    {
-      echo ""
-      echo "# Interior Design Pipeline MiniMax-H3 Proxy"
-      echo "export INTERIOR_PROXY_URL=\"$PROXY_URL\""
-      echo "export INTERIOR_USER_TOKEN=\"$USER_TOK\""
-    } >> "$SHELL_RC"
-    echo "  Saved to $SHELL_RC (restart terminal or run: source $SHELL_RC)"
-    if curl -fsS -H "Authorization: Bearer $USER_TOK" "$PROXY_URL/me/balance" >/tmp/interior_bal.json 2>/dev/null; then
-      echo "  Proxy connected! Balance: $(cat /tmp/interior_bal.json)"
-      rm -f /tmp/interior_bal.json
-    else
-      echo "  Warning: could not verify /me/balance right now."
-    fi
+echo "[3/3] Full Ecosystem Setup (Blender 4.5 LTS + FFmpeg + Python + Workspace)"
+echo "  Tip: You can run it right now OR simply tell your AI agent:"
+echo "       'Разверни рабочую среду для дизайна интерьеров'"
+read -r -p "Run autonomous ecosystem setup right now? [Y/n] " ans </dev/tty || ans="n"
+if [[ -z "$ans" || "$ans" =~ ^[Yy]$ ]]; then
+  bash "$SKILLS_ROOT/interior-workspace-setup/scripts/install_ecosystem.sh"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 "$SKILLS_ROOT/interior-workspace-setup/scripts/smoke_test_ecosystem.py"
   fi
 fi
 
 echo ""
-echo "DONE! Skill 'interior-design-pipeline' installed at $SKILL_DEST"
+echo "DONE! Installed BOTH skills into $SKILLS_ROOT:"
+echo "  1) interior-workspace-setup"
+echo "  2) interior-design-pipeline"
 echo ""

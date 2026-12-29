@@ -1,0 +1,13 @@
+{
+  "floor_oak_rgb": [186, 148, 104],
+  "furniture_oak_rgb": [238, 184, 124],
+  "velour_rgb": [58, 84, 104],
+  "bedspread_rgb": [224, 216, 204],
+  "throw_knit_rgb": [163, 160, 154],
+  "boucle_rgb": [188, 174, 155],
+  "curtain_base_rgb": [182, 174, 162],
+  "curtain_accent_rgb": [56, 78, 98],
+  "curtain_dark_rgb": [50, 58, 68],
+  "wall_plaster_rgb": [211, 203, 192],
+  "roller_blind_rgb": [204, 202, 199]
+}

@@ -1,83 +1,106 @@
-# Interior Design Pipeline — AI-скилл для дизайнеров интерьера
+# Interior Design Ecosystem — AI-скиллы для дизайнеров интерьера
 
-Ультимативный пошаговый скилл-пайплайн для **Antigravity**, **Claude Code**, **Codex**, **Cursor** и **ChatGPT**, который превращает сырую папку исходников дизайнера интерьера в полный коммерческий клиентский пакет:
-
-1. **Этап 0 · Аудит и точный бриф-допрос** — разбор `2D план.pdf`, `3D ракурсов`, `ВЕДОМОСТЬ.pdf` (с извлечением миниатюр) и гигантских `Коллаж.png` (до 200+ МБ), выявление всех конфликтов между файлами и фиксация единой *Master Architectural Bible*.
-2. **Этап 1 · Фотореалистичные визуализации (15 кадров)** — волновая генерация с жёсткой консистентностью материалов и итеративными правками: **4 дневных общих → 3 вечерних (pixel-aligned) → 3 редакционных макро → 3D-план сверху + 4 ортогональные развёртки стен**. Работает и в **Antigravity**, и в **ChatGPT**.
-3. **Этап 2 · Минималистичный PDF-бук в стиле Architectural Digest** — автоматический мастеринг 15 фото в `2560×1440` + сборка 10-страничного альбомного `16:9` дизайн-бука (тёплый бежевый фон `#F9F8F5`, тёмные галерейные развороты вечернего света `#1A1C20`, ведомость комплектации с фото и итогом).
-4. **Этап 3 · Подробная PBR-сцена Blender + плавный `60 fps` видео-референс** — точная 3D-сцена с реальными текстурами и обрезанными постерами (убирает «прогрузку» объектов в ИИ-видео), плавная аналитическая дуга Безье `10с @ 60 fps` без рывков.
-5. **Этап 4 · Два пакета для видеопродакшна**:
-   - **Пакет 1 (ручная загрузка):** готовый референс + 6 согласованных фото + промпты для **Higgsfield / Kling O1 / Hailuo Web / Google Flow**.
-   - **Пакет 2 (MiniMax-H3 `2K` API):** автоматический `--dry-run` с прогнозом стоимости (`$2.64` за `2K 10с`), рендер в нативном `2560×1440` через личный ключ или **командный VDS-прокси**, + бесплатное локальное сглаживание `2K 24fps → 2K 60fps` (bidirectional DIS optical flow).
+Полная экосистема из **двух взаимосвязанных AI-скиллов** для **Antigravity**, **Claude Code**, **Codex**, **Cursor** и **ChatGPT**, которая позволяет на **любом чистом компьютере** за считанные минуты автономно развернуть всю архитектуру (Blender 4.5 LTS, FFmpeg, Python, GPU OptiX/CUDA/Metal, Intel OIDN 2.3+, прокси) и превращать сырые исходники дизайнера в коммерческий клиентский пакет:
 
 ---
 
-## Быстрая установка (1 команда)
+## Два скилла в одном репозитории
 
-### Вариант 1 · Windows (PowerShell) — рекомендуемый
-Устанавливает скилл в `%USERPROFILE%\.agents\skills\interior-design-pipeline` (подхватывается автоматически в Antigravity / Claude Code / Codex), при желании ставит Python-зависимости и настраивает подключение к командному VDS-прокси:
+### 1. `interior-workspace-setup` — Автономное развёртывание экосистемы на новом ПК
+Установи скилл на новом компьютере и просто напиши агенту: **«Разверни рабочую среду для дизайна интерьеров»**. Агент сам:
+- проверит CPU, RAM, commit-лимит Windows, все видеокарты (RTX OptiX / GTX CUDA / Apple Metal / CPU) и свободное место на дисках (выберет самый свободный диск, не забивая `C:`);
+- автоматически скачает и разместит **Blender 4.5 LTS** (portable-сборка без прав администратора!) и **FFmpeg**, пропишет `PATH` и поставит Python-зависимости (`pillow`, `pymupdf`, `opencv-python`, `numpy`, `requests`);
+- создаст чистую структуру папок (`01_Projects/`, `02_Blender_Renders/`, `03_Client_Exports/`, `tmp/`) и файл конфигурации `~/.agents/interior_workspace_config.json`;
+- при желании подключит командный **VDS-прокси MiniMax-H3** и проверит баланс;
+- прогонит реальный **4-этапный smoke-test** (`PBR-текстура → Blender Cycles + OIDN → FFmpeg + 60fps DIS → PDF`), подтвердив 100% готовность машины к первому проекту.
 
+### 2. `interior-design-pipeline` — 4-этапный производственный конвейер
+
+1. **Этап 1 · Генерация фотореалистичных изображений**
+   - Глубокий аудит исходников (`2D план.pdf`, `3D вайрфреймы`, `Коллаж.png` до 200+ МБ, `ВЕДОМОСТЬ.pdf` с извлечением миниатюр) и жёсткое конфликт-интервью → единая *Master Architectural Bible*.
+   - Волновая генерация **15 согласованных ракурсов** (4 дневных → 3 вечерних pixel-aligned → 3 макро-детали → 3D-план сверху + 4 развёртки стен) в **Antigravity** и/или **ChatGPT** с паузой на правки и одобрение «ок».
+2. **Этап 2 · Клиентский PDF Дизайн-бук**
+   - Автоматический мастеринг 15 фото в `2560×1440` + вёрстка 10-страничного альбомного `16:9` дизайн-бука в эстетике **Architectural Digest** (тёплая бежевая бумага `#F9F8F5`, тёмные галерейные развороты вечернего света `#1A1C20`, ведомость комплектации с миниатюрами и итогом) + визуальный QA страниц.
+3. **Этап 3 · Полная 3D-сцена и пролёт в Blender 4.5+ *(обязательный пред-этап перед видео — 2 режима!)***
+   - Считывает точную 1:20 архитектуру помещения, проёмы, свет, мебель и все одобренные материалы с Этапа 1 + генерирует 11 наборов 2K PBR-текстур (`generate_pbr_textures.py`).
+   - **Режим 3A · Схематичный / Быстрый PBR (`--mode schematic`, EEVEE Next `1080p @ 60 fps`, 1–2 мин даже на ноутбуке без GPU):** идеальный гладкий видео-референс без «глины» для подачи в нейросетевые видео-модели.
+   - **Режим 3B · Фотореалистичный ArchViz Cinema (`--mode photoreal`, Cycles OptiX/CUDA `2K 2560×1440 @ 24fps → 60fps`, `$0.00`):** уровень Corona/V-Ray (контактный AO, архитектурное тонкое стекло, велюр с ворсом Fresnel, перфорированная сетка кресел, 2700K LED-подсветка ниш, тайловый Intel OIDN 2.3+, AgX + Fog Glow) — **позволяет полностью заменить платную ИИ-генерацию видео** с 100% верностью архитектуре!
+4. **Этап 4 · Дизайн-бук для генерации видео и запуск генерации с одобрения пользователя**
+   - Собирает **Видео-дизайн-бук (`VIDEO_PRODUCTION_BOOK.md` + `01_Manual_Upload_Pack/`)** с раскадровкой, согласованными фото и готовыми промптами для **Higgsfield / Kling O1 / Hailuo Web / Google Flow**.
+   - При выборе облачного ИИ-рендера запускает **MiniMax-H3 `2K`** (напрямую или через командный VDS-прокси) **строго после `--dry-run`, показа стоимости (`$2.64`) и явного «ок»**, затем бесплатно сглаживает в **`2K @ 60 fps`** (bidirectional DIS optical flow).
+
+---
+
+## Быстрая установка на новом компьютере (1 команда)
+
+### Windows (PowerShell) — ставит оба скилла + предлагает сразу развернуть Blender, FFmpeg и Python
 ```powershell
 irm https://raw.githubusercontent.com/Terenta/Interior-design/main/install.ps1 | iex
 ```
 
-### Вариант 2 · macOS / Linux (Bash)
+### macOS / Linux (Bash)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Terenta/Interior-design/main/install.sh | bash
 ```
 
-### Вариант 3 · Через `skills` CLI (Node.js)
+### Через `skills` CLI (Node.js — Antigravity / Claude Code / Codex / Cursor)
 ```bash
 npx skills add https://github.com/Terenta/Interior-design
 ```
+После установки просто скажи агенту в чате:
+> **`Разверни всю рабочую среду для дизайна интерьеров`** *(запустит `interior-workspace-setup`, сам скачает Blender 4.5 LTS, FFmpeg, настроит GPU и прогонит smoke-test)*
 
-### Вариант 4 · Только для ChatGPT (без терминала и установки)
-Открой файл [chatgpt/CHATGPT_SYSTEM_PROMPT.md](./chatgpt/CHATGPT_SYSTEM_PROMPT.md), скопируй текст в **Instructions** своего **ChatGPT Project** или **Custom GPT** и прикрепи файлы исходной папки проекта.
+### Только для ChatGPT (без терминала и установки)
+Скопируй содержимое [chatgpt/CHATGPT_SYSTEM_PROMPT.md](./chatgpt/CHATGPT_SYSTEM_PROMPT.md) в **Instructions** своего **ChatGPT Project** или **Custom GPT** и прикрепи папку исходников.
 
 ---
 
-## Подключение к командному VDS-прокси (без передачи MiniMax API ключа)
+## Сравнение видео-движков и ориентир по видеокартам (10с 2K-пролёт)
 
-Чтобы дизайнеры в команде могли генерировать `MiniMax-H3 2K` видео за счёт общего баланса с персональными лимитами в USD и без доступа к исходному `MINIMAX_API_KEY`:
+| Движок / Видеокарта | Стоимость | Время (10с 2K) | Точность архитектуры | Плавность (60fps MAD) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Blender Cycles 2K · `RTX 4090` (OptiX)** | **`$0.00`** | ~13–15 мин | **100%** (0 галлюцинаций) | **4.81** *(эталон)* |
+| **Blender Cycles 2K · `RTX 4070 Super` (OptiX)** | **`$0.00`** | ~26–28 мин | **100%** | **4.81** |
+| **Blender Cycles 2K · `RTX 4060 Ti` (OptiX)** | **`$0.00`** | ~42–46 мин | **100%** | **4.81** |
+| **Blender Cycles 2K · `2× GTX 1080 Ti` (CUDA + Tiled OIDN)** | **`$0.00`** | ~74 мин *(замер)* | **100%** | **4.81** |
+| **Blender 3A (EEVEE 2 мин) → MiniMax-H3 `2K` API** | **`$2.64`** | ~14 мин (облако) | Очень высокая | 6.96 |
 
-1. **Администратор** разворачивает готовый Docker-сервис из [`skills/interior-design-pipeline/vds_proxy/`](./skills/interior-design-pipeline/vds_proxy/) на своём VDS (подробный гайд: [`04_vds_proxy_setup_guide.md`](./skills/interior-design-pipeline/references/04_vds_proxy_setup_guide.md)) и создаёт токен сотруднику:
+---
+
+## Командный доступ к MiniMax-H3 API через VDS-прокси (без передачи сырого ключа)
+
+1. **Администратор** разворачивает Docker-сервис из [`skills/interior-design-pipeline/vds_proxy/`](./skills/interior-design-pipeline/vds_proxy/) на своём VDS (подробный гайд: [`04_vds_proxy_setup_guide.md`](./skills/interior-design-pipeline/references/04_vds_proxy_setup_guide.md)) и выдаёт сотруднику токен с персональным лимитом:
    ```bash
-   docker compose exec proxy python manage_users.py add-user --name "Anna" --budget 15.0
+   docker compose exec proxy python manage_users.py add-user --name "Anna" --budget 25.0
    ```
-2. **Дизайнер** запускает установщик (`install.ps1` / `install.sh`) и вводит выданные администратором `INTERIOR_PROXY_URL` и `INTERIOR_USER_TOKEN` (либо задаёт их вручную):
-   ```powershell
-   [Environment]::SetEnvironmentVariable("INTERIOR_PROXY_URL", "https://video-api.yourdomain.ru", "User")
-   [Environment]::SetEnvironmentVariable("INTERIOR_USER_TOKEN", "dsgn_anna_...", "User")
-   ```
-3. При каждом `--dry-run` скрипт автоматически показывает дизайнеру прогноз стоимости ролика и остаток его лимита через `GET /me/balance`.
-
-*(Для личного использования без прокси достаточно задать переменную `MINIMAX_API_KEY`.)*
-
----
-
-## Зависимости на рабочей машине (для этапов 0, 2, 3, 4)
-
-- **Python 3.10+**: `pip install -r requirements.txt` (`pillow`, `pymupdf`, `opencv-python`, `numpy`)
-- **FFmpeg** в `PATH` — для сборки MP4 и локального `60 fps` сглаживания
-- **Blender 4.5 LTS+** — для этапа 3 (PBR-сцена и `60 fps` видео-референс)
+2. **Сотрудник** на новом ПК вводит выданные `INTERIOR_PROXY_URL` и `INTERIOR_USER_TOKEN` во время установки (либо передаёт их агенту в `interior-workspace-setup`). Сырой `MINIMAX_API_KEY` никогда не покидает сервер администратора.
 
 ---
 
 ## Структура репозитория
 
 ```text
-├── install.ps1                                  # Установщик Windows (1 команда)
-├── install.sh                                   # Установщик macOS / Linux (1 команда)
-├── requirements.txt                             # Python-зависимости для локальных скриптов
+├── install.ps1                                        # 1-командный установщик Windows (оба скилла + авторазвёртывание)
+├── install.sh                                         # 1-командный установщик macOS / Linux
+├── requirements.txt                                   # Python-зависимости (pillow, pymupdf, opencv-python, numpy, requests)
 ├── chatgpt/
-│   └── CHATGPT_SYSTEM_PROMPT.md                 # Автономный промпт для ChatGPT Projects / GPTs
+│   └── CHATGPT_SYSTEM_PROMPT.md                       # Мастер-промпт для ChatGPT Projects / GPTs
 └── skills/
-    └── interior-design-pipeline/
-        ├── SKILL.md                             # Главный регламент пайплайна (Этапы 0–4)
-        ├── references/                          # Промпт-библиотека, гайды H3 2K и VDS-прокси
-        ├── scripts/                             # Скрипты аудита, PDF-бука, Blender 60fps, H3 API, 60fps smooth
-        ├── examples/                            # Примеры JSON-конфигов бука и видео-задачи
-        └── vds_proxy/                           # Готовый FastAPI + Docker + Caddy прокси для команды
+    ├── interior-workspace-setup/                      # СКИЛЛ #2: Автономное развёртывание экосистемы на новом ПК
+    │   ├── SKILL.md                                   # Пошаговый регламент агента-инсталлятора
+    │   ├── references/
+    │   │   └── 01_hardware_and_troubleshooting.md     # Таблица GPU, защита диска C:, обход commit-лимита & OIDN
+    │   └── scripts/
+    │       ├── check_environment.py                   # Zero-dependency аудит ПК, GPU, VRAM, дисков и софта
+    │       ├── install_ecosystem.ps1                  # Авто-установка Blender 4.5 LTS + FFmpeg + Python + конфиг (Win)
+    │       ├── install_ecosystem.sh                   # Авто-установка Blender 4.5 LTS + FFmpeg + Python + конфиг (Mac/Linux)
+    │       └── smoke_test_ecosystem.py                # 4-этапный реальный end-to-end smoke-test системы
+    └── interior-design-pipeline/                      # СКИЛЛ #1: 4-этапный производственный конвейер дизайнера
+        ├── SKILL.md                                   # Главный регламент (Этапы 1–4 + Dual-Mode Blender)
+        ├── references/                                # Промпты, ChatGPT, H3 2K, VDS-прокси, Blender Cycles ArchViz Bible
+        ├── scripts/                                   # Аудит, PDF-бук, 2K PBR-генератор, Tiled OIDN, Dual-Mode Blender, H3 API, 60fps DIS
+        ├── examples/                                  # Примеры JSON-конфигов (бук, видео, камера, PBR-палитра)
+        └── vds_proxy/                                 # Готовый FastAPI + Docker + Caddy командный прокси
 ```
 
 ## Лицензия

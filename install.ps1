@@ -1,77 +1,63 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 Write-Host ""
-Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  Interior Design Pipeline Skill - Windows Installer" -ForegroundColor Cyan
-Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "==================================================================" -ForegroundColor Cyan
+Write-Host "  Interior Design Ecosystem — Windows 1-Command Installer" -ForegroundColor Cyan
+Write-Host "  Skills: interior-design-pipeline + interior-workspace-setup" -ForegroundColor Cyan
+Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host ""
 
-$RepoZip   = "https://github.com/Terenta/Interior-design/archive/refs/heads/main.zip"
-$SkillDest = Join-Path $env:USERPROFILE ".agents\skills\interior-design-pipeline"
-$TmpDir    = Join-Path $env:TEMP ("interior-skill-install-" + [Guid]::NewGuid().ToString("N"))
-$ZipFile   = Join-Path $TmpDir "repo.zip"
+$RepoZip    = "https://github.com/Terenta/Interior-design/archive/refs/heads/main.zip"
+$SkillsRoot = Join-Path $env:USERPROFILE ".agents\skills"
+$TmpDir     = Join-Path $env:TEMP ("interior-skill-install-" + [Guid]::NewGuid().ToString("N"))
+$ZipFile    = Join-Path $TmpDir "repo.zip"
 
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 
 try {
-    Write-Host "[1/4] Downloading skill from github.com/Terenta/Interior-design ..." -ForegroundColor Yellow
+    Write-Host "[1/3] Downloading skills from github.com/Terenta/Interior-design ..." -ForegroundColor Yellow
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -Uri $RepoZip -OutFile $ZipFile -UseBasicParsing
 
-    Write-Host "[2/4] Extracting skill into $SkillDest ..." -ForegroundColor Yellow
+    Write-Host "[2/3] Installing BOTH skills into $SkillsRoot ..." -ForegroundColor Yellow
     Expand-Archive -Path $ZipFile -DestinationPath $TmpDir -Force
     $ExtractedRoot = Get-ChildItem -Path $TmpDir -Directory | Select-Object -First 1
-    $SkillSrc = Join-Path $ExtractedRoot.FullName "skills\interior-design-pipeline"
 
-    if (-not (Test-Path (Join-Path $SkillSrc "SKILL.md"))) {
-        throw "SKILL.md not found in downloaded archive!"
-    }
-
-    if (Test-Path $SkillDest) {
-        Remove-Item -Path $SkillDest -Recurse -Force
-    }
-    New-Item -ItemType Directory -Path (Split-Path $SkillDest -Parent) -Force | Out-Null
-    Copy-Item -Path $SkillSrc -Destination $SkillDest -Recurse -Force
-    Write-Host "  Installed: $SkillDest" -ForegroundColor Green
-
-    Write-Host "[3/4] Checking Python dependencies (pillow, pymupdf, opencv-python, numpy) ..." -ForegroundColor Yellow
-    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
-    if ($pyCmd) {
-        $installDeps = Read-Host "Install/update Python packages now? [Y/n]"
-        if ($installDeps -eq "" -or $installDeps -match "^[Yy]") {
-            $reqFile = Join-Path $ExtractedRoot.FullName "requirements.txt"
-            & python -m pip install --upgrade --quiet -r $reqFile
-            Write-Host "  Python dependencies ready." -ForegroundColor Green
+    New-Item -ItemType Directory -Path $SkillsRoot -Force | Out-Null
+    foreach ($skillName in @("interior-design-pipeline", "interior-workspace-setup")) {
+        $src = Join-Path $ExtractedRoot.FullName "skills\$skillName"
+        $dst = Join-Path $SkillsRoot $skillName
+        if (-not (Test-Path (Join-Path $src "SKILL.md"))) {
+            throw "SKILL.md not found for $skillName in downloaded archive!"
         }
-    } else {
-        Write-Host "  Python not found in PATH (skip pip install; install Python 3.10+ for PDF/video scripts)." -ForegroundColor DarkYellow
+        if (Test-Path $dst) {
+            Remove-Item -Path $dst -Recurse -Force
+        }
+        Copy-Item -Path $src -Destination $dst -Recurse -Force
+        Write-Host "  Installed: $dst" -ForegroundColor Green
     }
 
-    Write-Host "[4/4] Optional: Connect to team MiniMax-H3 VDS Proxy" -ForegroundColor Yellow
-    Write-Host "  (Press Enter to skip if you only need image prompts or will configure later)" -ForegroundColor DarkGray
-    $proxyUrl = Read-Host "INTERIOR_PROXY_URL (e.g. https://video-api.yourdomain.ru)"
-    if ($proxyUrl.Trim() -ne "") {
-        $proxyUrl = $proxyUrl.Trim().TrimEnd("/")
-        $userTok = Read-Host "INTERIOR_USER_TOKEN (personal token issued by admin)"
-        if ($userTok.Trim() -ne "") {
-            [Environment]::SetEnvironmentVariable("INTERIOR_PROXY_URL", $proxyUrl, "User")
-            [Environment]::SetEnvironmentVariable("INTERIOR_USER_TOKEN", $userTok.Trim(), "User")
-            $env:INTERIOR_PROXY_URL  = $proxyUrl
-            $env:INTERIOR_USER_TOKEN = $userTok.Trim()
-            Write-Host "  Saved INTERIOR_PROXY_URL and INTERIOR_USER_TOKEN to User environment." -ForegroundColor Green
-            try {
-                $bal = Invoke-RestMethod -Uri "$proxyUrl/me/balance" -Headers @{ Authorization = "Bearer $($userTok.Trim())" } -TimeoutSec 10
-                Write-Host ("  Proxy connected! User: {0} | Remaining budget: `${1:N2} / `${2:N2}" -f $bal.user, $bal.remaining_usd, $bal.budget_usd) -ForegroundColor Green
-            } catch {
-                Write-Host "  Warning: could not verify /me/balance right now: $($_.Exception.Message)" -ForegroundColor DarkYellow
-            }
+    Write-Host "[3/3] Full Ecosystem Setup (Blender 4.5 LTS + FFmpeg + Python + GPU + Workspace)" -ForegroundColor Yellow
+    Write-Host "  Tip: You can run it right now OR simply tell your AI agent:" -ForegroundColor DarkGray
+    Write-Host "       'Разверни рабочую среду для дизайна интерьеров'" -ForegroundColor Cyan
+    $runNow = Read-Host "Run autonomous Windows ecosystem setup (Blender 4.5 LTS, FFmpeg, Python, VDS Proxy) right now? [Y/n]"
+    if ($runNow -eq "" -or $runNow -match "^[Yy]") {
+        $setupScript = Join-Path $SkillsRoot "interior-workspace-setup\scripts\install_ecosystem.ps1"
+        & powershell -ExecutionPolicy Bypass -File $setupScript
+        $smokeScript = Join-Path $SkillsRoot "interior-workspace-setup\scripts\smoke_test_ecosystem.py"
+        $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+        if ($pyCmd -and (Test-Path $smokeScript)) {
+            Write-Host ""
+            Write-Host "Running 4-stage End-to-End Smoke Test ..." -ForegroundColor Yellow
+            & python $smokeScript
         }
     }
 
     Write-Host ""
-    Write-Host "DONE! Skill 'interior-design-pipeline' is ready." -ForegroundColor Green
-    Write-Host "Open Antigravity / Claude Code / Codex and share your interior project folder." -ForegroundColor White
-    Write-Host "ChatGPT standalone prompt: $SkillDest\references\02_chatgpt_standalone_prompt.md" -ForegroundColor Gray
+    Write-Host "DONE! Installed skills:" -ForegroundColor Green
+    Write-Host "  1) interior-workspace-setup  (autonomous Blender/FFmpeg/GPU/workspace bootstrap)" -ForegroundColor White
+    Write-Host "  2) interior-design-pipeline  (4-stage interior design production pipeline)" -ForegroundColor White
+    Write-Host "Open Antigravity / Claude Code / Codex and get started!" -ForegroundColor Cyan
     Write-Host ""
 }
 finally {
